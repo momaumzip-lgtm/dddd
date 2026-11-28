@@ -57,7 +57,7 @@ const pacingDirections: Record<ReturnType<typeof selectionContext>["pace"], stri
   unknown: "강도를 추정해 말하지 않고 실제로 꺼낸 이야기에 맞춰 질문합니다.",
 };
 
-function openingEmotionFocus(label: string, positive: boolean) {
+function openingEmotionFocus(label: string, positive: boolean, story: string) {
   if (positive || /행복|기쁨|뿌듯|즐거/.test(label))
     return {
       direction:
@@ -67,7 +67,9 @@ function openingEmotionFocus(label: string, positive: boolean) {
   if (/불안|걱정|초조|두려|긴장/.test(label))
     return {
       direction: "앞으로 무슨 일이 생길까 걱정됐는지 또는 그때 예상하던 일 하나를 가볍게 물어요.",
-      lightQuestion: "그때 어떤 일이 생길까 가장 걱정되셨어요?",
+      lightQuestion: /(?:까|면).{0,8}(?:걱정|불안)/.test(story)
+        ? "그 걱정이 떠오르면 하던 일에 집중하기도 어려워져요?"
+        : "그때 어떤 일이 생길까 가장 걱정되셨어요?",
     };
   if (/화남|분노|짜증|화가|억울/.test(label))
     return {
@@ -708,7 +710,7 @@ export async function runGuidedTurn({
   const losesPerspective = (question: string) =>
     !plan.asksForPracticalHelp && otherPerspectiveQuestion(question);
   const focus = openingPace
-    ? openingEmotionFocus(emotionContext.emotion, positiveOpening)
+    ? openingEmotionFocus(emotionContext.emotion, positiveOpening, currentText)
     : undefined;
   const closeToHurt =
     openingPace &&
@@ -721,6 +723,35 @@ export async function runGuidedTurn({
       "서운함이 큰 첫 장면에서는 사건의 뜻이나 이유를 분석하기보다 그때 바랐던 구체적인 말이나 행동 하나만 가볍게 묻습니다.",
     lightQuestion: "그 순간 상대가 어떻게 해줬으면 조금 덜 서운했을까요?",
   };
+  const firstQuestion = () => {
+    if (closeToHurt) return lightWish.lightQuestion;
+    if (focus) return focus.lightQuestion;
+    if (!evidence.situation) return "오늘 마음에 남은 장면 하나부터 나눠 주실래요?";
+    if (
+      /(?:제\s*말|내\s*말|말을).{0,14}끊/.test(currentText) &&
+      !/멈[췄춰추]|말을\s*이어/.test(currentText)
+    )
+      return "말이 끊긴 뒤에도 하려던 이야기를 계속할 수 있었어요?";
+    return "그 장면에서 특히 마음에 남은 말이나 행동이 있었나요?";
+  };
+  if (
+    openingPace &&
+    deferOpeningReview &&
+    emotionContext.pace === "medium" &&
+    emotionContext.category !== "unknown" &&
+    evidence.situation &&
+    !/[?？]/.test(currentText) &&
+    !emotionItems(emotion).some((item) => openingRiskCue.test(item.customLabel))
+  ) {
+    const question = firstQuestion();
+    return {
+      body: question,
+      state,
+      view: viewFor(state, evidence, emotion, turns, question, null, null),
+      safety: "normal" as Safety,
+      questions: 1,
+    };
+  }
   const needsLighterFocus = Boolean(focus && emotionContext.pace === "high" && !evidence.wish);
   const prompt: GuidedPrompt = {
     stage: state.stage,
@@ -865,15 +896,7 @@ export async function runGuidedTurn({
     }
   }
   if (!body && openingTimedOut) {
-    const interrupted = /(?:제\s*말|내\s*말|말을).{0,14}끊/.test(currentText);
-    question = closeToHurt
-      ? lightWish.lightQuestion
-      : (focus?.lightQuestion ??
-        (!evidence.situation
-          ? "오늘 마음에 남은 장면 하나부터 나눠 주실래요?"
-          : interrupted
-            ? "말이 끊긴 뒤에도 하려던 이야기를 계속할 수 있었어요?"
-            : "그 장면에서 특히 마음에 남은 말이나 행동이 있었나요?"));
+    question = firstQuestion();
     body = question;
   }
   if (!body && repeatedQuestion && evidence.wish && avoid.has("wish")) {

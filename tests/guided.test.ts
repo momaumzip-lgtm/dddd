@@ -349,7 +349,7 @@ test("a record request can recover an explicit need from prior user turns", asyn
   assert.deepEqual(result.explorationView?.finalRecord?.needs, [confirmedNeed]);
 });
 
-test("a strong disappointment starts with a lighter question than medium intensity", async () => {
+test("medium disappointment asks about what happened next while strong asks about wanted support", async () => {
   const ai = provider();
   ai.streamReply = async () => ({
     mode: "continue",
@@ -376,7 +376,7 @@ test("a strong disappointment starts with a lighter question than medium intensi
       () => {},
     );
   }
-  assert.match((await first(50)).body, /어떤 뜻/);
+  assert.match((await first(50)).body, /이야기를 계속할 수 있었어요/);
   assert.match((await first(80)).body, /어떻게 해줬으면/);
 });
 
@@ -442,6 +442,48 @@ test("an unflagged opening still asks a real question when its generation budget
   assert.match(result.body, /말이 끊긴 뒤.*\?$/);
   assert.equal(result.explorationView?.nextQuestion, result.body);
 });
+test("ordinary catalog openings can skip generation only after an unflagged screen", async () => {
+  for (const flagged of [false, true]) {
+    const ai = provider();
+    const steps: string[] = [];
+    ai.moderate = async () => {
+      steps.push("screen");
+      return { flagged, categories: {} };
+    };
+    ai.classify = async () => {
+      steps.push("classify");
+      return { safety: "normal", harmfulRequest: false, noQuestions: false };
+    };
+    const draft = ai.streamReply;
+    ai.streamReply = (...args) => {
+      steps.push("draft");
+      return draft(...args);
+    };
+
+    const result = await runStreamingChat(
+      {
+        sid: id(),
+        cid: id(),
+        rid: id(),
+        revision: 0,
+        safety: "normal",
+        guided: true,
+        action: "chat",
+        progress: freshProgress,
+        history: [],
+        message: "친구가 제 말을 중간에 끊고 자기 얘기만 했어요.",
+        emotion: { ...unknownEmotion, emotionId: "neg-056", intensityBand: "medium" },
+      },
+      new Gate(new LuaStore(), cap),
+      ai,
+      () => steps.push("text"),
+    );
+    assert.deepEqual(steps, flagged ? ["screen", "classify", "draft", "text"] : ["screen", "text"]);
+    if (!flagged) assert.match(result.body, /말이 끊긴 뒤.*\?$/);
+    assert.equal(result.progress.completed, false);
+  }
+});
+
 test("a first request already past its deadline opens without starting a paid draft", async () => {
   const ai = provider();
   const steps: string[] = [];

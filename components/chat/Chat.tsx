@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   CircleHelp,
   LoaderCircle,
@@ -417,15 +418,16 @@ export default function Chat({ config }: { config: PublicConfig }) {
         }
         data = await readChatStream(response, requestId, (text) => {
           if (epoch === generation.current) {
-            setStreamText(text);
             if (!firstText) {
               firstText = true;
               clearTimeout(delayNotice);
               performance.mark("chat-text:" + requestId);
+              if (!baseHistory.length) flushSync(() => setStreamText(text));
+              else setStreamText(text);
               requestAnimationFrame(() =>
                 requestAnimationFrame(() => performance.mark("chat-first-paint:" + requestId)),
               );
-            }
+            } else setStreamText(text);
           }
         });
         if (epoch !== generation.current) return;
