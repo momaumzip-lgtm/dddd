@@ -14,6 +14,7 @@ export function limits() {
     minute: num("SESSION_MINUTE_LIMIT", 6, 60),
     day: num("SESSION_DAY_LIMIT", 60, 1000),
     global: num("GLOBAL_DAY_LIMIT", 300, 10000),
+    dailyCallMultiplier: process.env.MAUMZIP_DAILY_CALL_MULTIPLIER === "2" ? 2 : 1,
     input: num("MAX_INPUT_CHARS", 1200, 4000),
     history: num("MAX_HISTORY_CHARS", 12000, 24000),
     output: num("MAX_OUTPUT_TOKENS", 1000, 4000),

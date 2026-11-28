@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 
+const isMaumzipProduction =
+  process.env.CONTEXT === "production" &&
+  process.env.SITE_ID === "378b8ad3-9d0b-4fa7-9ca4-591ea5de0c0c";
+
 const nextConfig: NextConfig = {
+  env: {
+    MAUMZIP_DAILY_CALL_MULTIPLIER: isMaumzipProduction ? "2" : "1",
+  },
   turbopack: { root: process.cwd() },
   poweredByHeader: false,
   agentRules: false,

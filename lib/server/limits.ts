@@ -6,7 +6,7 @@ export interface Store {
 export const ADMIT = "admit";
 export const EXTRA = "extra";
 export const FINISH = "finish";
-type Cap = { minute: number; day: number; global: number };
+type Cap = { minute: number; day: number; global: number; dailyCallMultiplier?: number };
 export class Gate {
   constructor(
     private store: Store,
@@ -40,16 +40,17 @@ export class Gate {
   }
   async enter(sid: string, cid: string, rid: string, revision: number) {
     const keys = this.keys(sid, cid, rid);
+    const dailyLimit = this.cap.global * (this.cap.dailyCallMultiplier ?? 1);
     this.check(
       await this.store.eval(ADMIT, keys, [
         String(this.cap.minute),
         String(this.cap.day),
-        String(this.cap.global),
+        String(dailyLimit),
         String(revision),
         rid,
       ]),
     );
-    return this.receipt(keys, sid, cid, rid, this.cap.global);
+    return this.receipt(keys, sid, cid, rid, dailyLimit);
   }
   private pendingKey(sid: string, cid: string) {
     return `{maeum}:guided:pending:${sid}:${cid}`;
@@ -77,7 +78,9 @@ export class Gate {
       );
     this.check(admission);
     const reserve = Math.min(60, Math.max(6, Math.ceil(this.cap.global * 0.15)));
-    const ceiling = record ? this.cap.global : Math.max(1, this.cap.global - reserve);
+    const ceiling =
+      (record ? this.cap.global : Math.max(1, this.cap.global - reserve)) *
+      (this.cap.dailyCallMultiplier ?? 1);
     return this.receipt(keys, sid, cid, rid, ceiling, true);
   }
   private receipt(

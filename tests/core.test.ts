@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { SignJWT } from "jose";
-import { Gate } from "../lib/server/limits";
+import { ADMIT, EXTRA, Gate } from "../lib/server/limits";
 import { LuaStore } from "./store";
 import { runChat, type Provider } from "../lib/server/chat";
 import { newSession, validateState, state, verify, sign, hash } from "../lib/server/session";
@@ -59,6 +59,24 @@ test("conversation lock and revision reject simultaneous or stale states", async
   await assert.rejects(g.enter(a.sid, a.cid, randomUUID(), 0), /상태가 달라/);
   await g.enter(a.sid, a.cid, randomUUID(), 1);
 });
+test("the production multiplier doubles both shared call ceilings", async () => {
+  const limits: number[] = [];
+  const gate = new Gate(
+    {
+      async eval(operation, _keys, args) {
+        if (operation === ADMIT) limits.push(Number(args[2]));
+        if (operation === EXTRA) limits.push(Number(args[1]));
+        return 0;
+      },
+    },
+    { ...cap, global: 300, dailyCallMultiplier: 2 },
+  );
+  await (await gate.enter("session", "chat", "legacy", 0)).extra();
+  await (await gate.enterGuided("session", "chat", "guided", 0, false)).extra();
+  await (await gate.enterGuided("session", "chat", "record", 0, true)).extra();
+  assert.deepEqual(limits, [600, 600, 510, 600]);
+});
+
 test("global cap holds for independent Gate instances; extra generations counted", async () => {
   const db = new LuaStore();
   const results = await Promise.allSettled(
