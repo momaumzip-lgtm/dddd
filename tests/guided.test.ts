@@ -442,6 +442,39 @@ test("an unflagged opening still asks a real question when its generation budget
   assert.match(result.body, /말이 끊긴 뒤.*\?$/);
   assert.equal(result.explorationView?.nextQuestion, result.body);
 });
+test("a first request already past its deadline opens without starting a paid draft", async () => {
+  const ai = provider();
+  const steps: string[] = [];
+  ai.moderate = async () => {
+    steps.push("screen");
+    return { flagged: false, categories: {} };
+  };
+  ai.limitOpeningRequests = () => assert.fail("a deadline that has passed needs no timer");
+  ai.streamReply = async () => assert.fail("a deadline that has passed must not start generation");
+  const result = await runStreamingChat(
+    {
+      sid: id(),
+      cid: id(),
+      rid: id(),
+      revision: 0,
+      safety: "normal",
+      guided: true,
+      action: "chat",
+      progress: freshProgress,
+      history: [],
+      message: "친구가 제 말을 끊었어요.",
+      emotion: { ...unknownEmotion, intensityBand: "medium" },
+      requestStartedAt: performance.now() - 1400,
+    },
+    new Gate(new LuaStore(), cap),
+    ai,
+    () => steps.push("text"),
+  );
+  assert.deepEqual(steps, ["screen", "text"]);
+  assert.match(result.body, /말이 끊긴 뒤.*\?$/);
+  assert.equal(result.explorationView?.nextQuestion, result.body);
+});
+
 test("very strong first messages offer a real pace choice only after an unflagged input screen", async () => {
   const ai = provider();
   const order: string[] = [];

@@ -743,15 +743,15 @@ export async function runGuidedTurn({
     deferOpeningReview &&
     openingDeadline !== undefined &&
     typeof ai.limitOpeningRequests === "function";
-  if (enforceOpeningDeadline) ai.limitOpeningRequests?.(openingDeadline);
+  let openingTimedOut = enforceOpeningDeadline && performance.now() >= openingDeadline;
+  if (enforceOpeningDeadline && !openingTimedOut) ai.limitOpeningRequests?.(openingDeadline);
   const openingExpired = (error: unknown) =>
     enforceOpeningDeadline && error instanceof AppError && error.code === "AI_TIMEOUT";
-  let openingTimedOut = false;
   let body = "";
   let question = "";
   let ambiguousRiskReviewed = false;
   let repeatedQuestion = false;
-  for (let attempt = 0; attempt < 2 && !body; attempt++) {
+  for (let attempt = 0; attempt < 2 && !body && !openingTimedOut; attempt++) {
     if (attempt) await slot.extra();
     let raw: StreamReply;
     try {

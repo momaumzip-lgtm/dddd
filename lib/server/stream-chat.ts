@@ -255,8 +255,8 @@ export async function runStreamingChat(
       const start = performance.now();
       const requestStartedAt = args.requestStartedAt ?? started;
       const slowSetup = started - requestStartedAt + admissionMs >= 150;
-      // Keep more room for transport and rendering when request setup is slow.
-      const openingDeadline = requestStartedAt + (slowSetup ? 1500 : 1800);
+      // Leave room in the three-second user-facing target for the browser and edge latency.
+      const openingDeadline = requestStartedAt + (slowSetup ? 900 : 1200);
       const outcome = await runGuidedTurn({
         ai,
         slot: allowance,
